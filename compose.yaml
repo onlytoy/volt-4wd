@@ -1,0 +1,27 @@
+name: volt-4wd
+services:
+  game:
+    image: node:24-alpine
+    working_dir: /game
+    user: "1000:1000"
+    command: ["node", "server/index.mjs"]
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "18440"
+    ports:
+      - "${BIND_IP:-127.0.0.1}:18440:18440"
+    volumes:
+      - ./app:/game:ro
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:18440/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 2s

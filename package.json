@@ -1,0 +1,15 @@
+{
+  "name": "volt-4wd-lan",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs --lan",
+    "start": "node server/index.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "ws": "8.23.2"
+  }
+}

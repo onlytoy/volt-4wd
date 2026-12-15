@@ -7,7 +7,7 @@ const photo=i=>previews[i]||'';
 const touchDevice=window.matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
 const local={get(k,d=null){try{const s=localStorage.getItem('volt-4wd.open.1.'+k);if(s)return JSON.parse(s)}catch(_){}return d},
  set(k,value){try{localStorage.setItem('volt-4wd.open.1.'+k,JSON.stringify(value));return true}catch(_){return false}}};
-const defaults={car:16,paint:0,course:0,mode:0,level:1,sound:true,music:true,auto:touchDevice,quality:0,calm:matchMedia('(prefers-reduced-motion: reduce)').matches};
+const defaults={network:false,car:16,paint:0,course:0,mode:0,level:1,sound:true,music:true,auto:touchDevice,quality:0,calm:matchMedia('(prefers-reduced-motion: reduce)').matches};
 function loadSettings(){
  const cfg={...defaults},stored=local.get('config',{});
  for(let [k,v] of Object.entries(defaults)){
@@ -140,10 +140,12 @@ function settingsSheet(){
   `<button class="toggle ${opt[key]?'on':''}" role="switch" aria-label="${title}" aria-checked="${opt[key]}" data-act="set" data-key="${key}"></button>`}</div>`;
  const scroll=G.sheet==='settings'?$('.sheetBody').scrollTop:0;
  modal('settings','设置','SETTINGS',
+   (!G.race&&lan?lan.installRow():'')+
    (G.touch?steeringSettings():'')+
    (G.race?'':row('level','对手强度','计时赛无对手',['休闲','标准','专家']))+
    row('quality','画面质量','自动根据帧率调节',['自动','精细','流畅'])+
    `<div class="setting"><div><strong>实测帧率</strong><small>比赛计时下方显示每秒帧数和平均帧间隔</small></div><button data-act="showFps" class="toggle ${G.showFps?'on':''}" role="switch" aria-label="实测帧率" aria-checked="${!!G.showFps}"></button></div>`+
+   (lan?row('network','联机网络状态','显示帧率、网络往返延迟和数据包抖动'):'')+
    row('auto','自动加速','关闭后手动给油，松开油门自然减速')+
    row('calm','减少动态效果','减弱镜头拉伸，关闭抖动和速度线')+
    statsRow()+
@@ -196,7 +198,7 @@ function createHUD(r){
  const hud=el('hud');hud.hidden=false;hud.classList.toggle('touch',G.touch);r.touch=G.touch;wheelChanged();
  el('rank').hidden=r.mode===1;
  $('[data-hold=gas]').hidden=opt.auto;
- el('keys').innerHTML=[...(opt.auto?[]:[['W','加速']]),['A D','转向'],['空格','漂移'],['Shift','氮气'],...(r.mode===2?[['E','道具']]:[]),['Esc','暂停']].map(([key,title])=>'<span>'+key.split(' ').map(k=>'<kbd>'+k+'</kbd>').join('')+title+'</span>').join('');
+ el('keys').innerHTML=[...(opt.auto?[]:[['W','加速']]),['A D','转向'],['空格','漂移'],['Shift','氮气'],...(r.mode===2?[['E','道具']]:[]),['Esc',r.online?'菜单':'暂停']].map(([key,title])=>'<span>'+key.split(' ').map(k=>'<kbd>'+k+'</kbd>').join('')+title+'</span>').join('');
  const radar=el('radar'),base=document.createElement('canvas');
  base.width=radar.width;base.height=radar.height;
  const c=base.getContext('2d');r.mapPt=traceMap(c,r.route,base.width,base.height,29);
@@ -244,7 +246,7 @@ function refreshHUD(r){
  label('timer',clockText(r.finish||r.clock));label('position',r.rank);label('lapN',a.lap);
  label('velocity',floor(a.v*3.6+1e-7));label('fuelN',(a.nitro?max(1,round(a.nitro*100)):0)+'%');
  const fastest=min(...r.laps,r.ghost?.best||Infinity);
- label('fastest',G.showFps?pace.label:'最快圈　'+clockText(fastest));
+ label('fastest',r.online&&opt.network&&r.networkText?r.networkText:G.showFps?pace.label:'最快圈　'+clockText(fastest));
  refreshJet(a,cache,label);
  const vista=skyView(r)>.154;
  if(cache.quiet!==opt.calm){el('hud').classList.toggle('quiet',opt.calm);cache.quiet=opt.calm}
@@ -277,7 +279,7 @@ function refreshHUD(r){
    const c=r.radarCtx;c.clearRect(0,0,480,320);c.drawImage(r.radar,0,0);
    for(let j=r.list.length-1;j>=0;j--){
      const q=r.list[j],[x,y]=r.mapPt((q.path||r.route).at(q.s).p);
-     c.beginPath();c.arc(x,y,j===0?17:10,0,TAU);c.fillStyle=j?'#ff597d':'#ffe12c';c.fill();c.strokeStyle=j?'#1c2540':'white';c.lineWidth=j?4:6;c.stroke()
+     c.beginPath();c.arc(x,y,j===0?17:10,0,TAU);c.fillStyle=j?(q.tag?'#57edff':'#ff597d'):'#ffe12c';c.fill();c.strokeStyle=j?'#1c2540':'white';c.lineWidth=j?4:6;c.stroke()
    }
  }
 }
@@ -340,7 +342,7 @@ function refreshDrift(r,label,heading,alert,covered){
  hideHudPart(rival,!leader||tt||r.finish);
  if(!rival.hidden){
     rival.classList.toggle('mine',leader===a);
-    label('bestHolder',leader===a?'你 · 最长连漂':leader.car.cn+' · 最长');
+    label('bestHolder',leader===a?'你 · 最长连漂':(leader.tag?.textContent||leader.car.cn)+' · 最长');
     label('bestChain',leader.record.toFixed(2)+' s'+(leader===a?'  −5 s':''))
  }
  const upcoming=dist<clamp(a.v*1.66,53,92)&&!a.airtime&&a.v>=12;

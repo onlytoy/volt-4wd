@@ -8,3 +8,5 @@ studio.html
 *.xcuserstate
 coverage/
 /dist/volt-4wd.html
+/dist/lan.html
+/.local/

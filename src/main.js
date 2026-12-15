@@ -60,6 +60,7 @@ const wheel=new MotionWheel(wheelChanged),thumbs=new TouchWheel(key=>pulses.add(
 const keyboard={KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',KeyW:'gas',ArrowUp:'gas',Space:'drift',ShiftLeft:'nitro',ShiftRight:'nitro',KeyN:'nitro',KeyE:'item'};
 let last=0,accum=0,clock=0,menuFrame=-1,changed=true,quality=1,pressedTouch=false,seed=117,resizePending=true;
 const drags=new Map();let distanceStart=0;
+const lan=typeof createLan==='function'?createLan():null;
 const cleanInput=()=>{thumbs.clear();pulses.clear();heldKeys.clear();drags.clear();distanceStart=0;$$('.pressed').forEach(b=>b.classList.remove('pressed'))};
 function inputState(){
  const held=key=>thumbs.held(key)||heldKeys.has(key)||pulses.has(key);
@@ -155,6 +156,7 @@ function start(){
  }))
 }
 function pause(){
+ if(G.race?.online){lan.menu();return}
  if(G.screen!=='race'||G.race?.finish)return;
  if(G.race.a.spray)stopJet(G.race.a);
  G.race.pressed.nitro=false;
@@ -189,6 +191,7 @@ function doAction(key,node=null){
    case 'undertray':showUndertray(!visual.orbit.inverted);break;
    case 'resetView':showUndertray(false);Object.assign(visual.orbit,{angle:.83,goal:.83,alt:.386,zoom:1});break;
    case 'settings':settingsSheet();trackMotion();break;
+   case 'install':lan?.install();break;
    case 'statsInfo':statsSheet();break;
    case 'statsChoice':playStats.choose(!playStats.enabled());break;
    case 'showFps':G.showFps=!G.showFps;settingsSheet();break;
@@ -228,6 +231,10 @@ document.addEventListener('click',e=>{
 document.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('keydown',e=>{
  if(e.altKey||e.ctrlKey||e.metaKey)return;
+ if(lan?.isOpen()){
+   if(e.code==='Escape')lan.back();
+   return
+ }
  const k=e.code;
  if(G.screen!=='results'&&['Space','ArrowUp','ArrowLeft','ArrowRight'].includes(k)&&!G.sheet)e.preventDefault();
  if(e.repeat)return;
@@ -250,7 +257,7 @@ window.addEventListener('keydown',e=>{
    return
  }
  if(G.screen!=='race')return;
- if(k==='KeyR'&&!G.race.finish&&G.race.countdown<=0)respawn(G.race,true);
+ if(k==='KeyR'&&!G.race.finish&&G.race.countdown<=0){if(G.race.online)lan.reset();else respawn(G.race,true)}
  const a=keyboard[k];
  if(a){heldKeys.add(a);if(a==='nitro'||a==='item')pulses.add(a);e.preventDefault()}
 });
@@ -295,9 +302,16 @@ for(const evt of ['pointerup','pointercancel','lostpointercapture'])window.addEv
  thumbs.end(e.pointerId);
  if(drags.delete(e.pointerId))distanceStart=0
 });
+// Registered after the keyboard and touch handlers: transmit edges without
+// waiting for a render frame. Analog movement is coalesced by RaceLink.
+if(lan)for(const event of ['keydown','keyup','pointerdown','pointermove','pointerup','pointercancel','lostpointercapture']){
+ window.addEventListener(event,()=>{
+   if(G.screen==='race'&&G.race?.online)lan.capture(inputState())
+ })
+}
 canvas.addEventListener('wheel',e=>{if(G.screen!=='inspect')return;e.preventDefault();visual.orbit.zoom=clamp(visual.orbit.zoom*exp(e.deltaY*.001),.59,1.52);changed=true},{passive:false});
 function suspend(){
- cleanInput();wheel.stop();if(audioEngine.audition)audioEngine.stopSong();if(G.screen==='race')pause();
+ cleanInput();wheel.stop();if(audioEngine.audition)audioEngine.stopSong();if(G.screen==='race'&&!G.race?.online)pause();
  if(G.post)G.post.suspended=true;
  audioEngine.frame(G.race,false)
 }
@@ -365,7 +379,8 @@ function frameLoop(now){
    }else if(G.screen==='race'){
      const r=G.race;if(!r)throw Error('赛道未载入');
      const input=inputState(),waiting=r.countdown>0;accum+=dt;
-     if(accum>=fixedStep){
+     if(r.online){lan.render(r,input,dt,now);accum=0}
+     else if(accum>=fixedStep){
        while(accum>=fixedStep){
          simulate(r,input,fixedStep);accum-=fixedStep;
          if(!r.finish)G.reel.capture(r);else break
@@ -378,7 +393,8 @@ function frameLoop(now){
        if(next!==quality||prior!==pace.target){quality=next;invalid()}
      }
      visual.events(r,audioEngine,opt.calm);
-     visual.race(r,dt,clock,opt.calm,opt.quality===2?.69:quality);
+     const camera=visual.race(r,dt,clock,opt.calm,opt.quality===2?.69:quality);
+     if(r.online)lan.labels(r,camera);
      refreshHUD(r);audioEngine.frame(r,true);changed=false;
      if(r.finish){playStats.finish(r);endRace(r)}
    }else if(G.screen==='results'&&G.post&&!G.post.suspended){
@@ -401,7 +417,7 @@ function init(){
    }
    visual=new Visuals(canvas);resize();updateGarage(true);
    if(location.hash==='#highlights'){previewFinish();return}
-   screen('home');visual.garage(0);requestAnimationFrame(frameLoop)
+   screen('home');lan?.init();visual.garage(0);requestAnimationFrame(frameLoop)
  }catch(e){panic(e)}
 }
 requestAnimationFrame(init);

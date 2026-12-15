@@ -464,6 +464,24 @@ function touchCars(r){
      if(abs(dx)>=width)continue;
      const d=dx===0?(k%2?1:-1):Math.sign(dx);
      const front=ds>0?p:b,back=ds>0?b:p;
+     // Online contacts must not prefer the car at index zero.
+     if(r.drivers){
+       if((p.inv&&p.saves)||(b.inv&&b.saves))continue;
+       if(!p.airtime&&!b.airtime&&z>2.18&&abs(dx)<width-.46&&back.v>front.v){
+         const delta=(back.v-front.v)*.5;
+         front.v+=delta;back.v-=delta
+       }
+       const push=min(.137,(width-abs(dx))*.79)*.5;
+       for(const car of [p,b]){
+         const sign=car===p?d:-d;
+         car.x=clamp(car.x+sign*push,-5.86,5.86);
+         const driver=r.drivers[car.id];
+         if(driver&&!car.inv&&!car.airtime&&!car.bodyCooldown&&z<4.12){
+           car.vx+=sign*1.296;car.bodyCooldown=.764;emit(driver,'rub',0,sign)
+         }
+       }
+       continue
+     }
      // Back off a leading bumper before steering into the passing lane.
      if(!freeEntry&&!p.airtime&&!b.airtime&&z>2.18&&abs(dx)<width-.46&&back.v>front.v){
        const v=back.v-front.v;
@@ -625,9 +643,10 @@ function runOut(route,c,dt){
  c.boost=min(c.boost,max(0,(c.v-34)/16));
  if(c.drift<.2){c.flow=0;c.valid=false}
 }
-function advanceField(r,input,dt){
- const a=r.a;
- for(const c of r.list){
+function advanceField(field,input,dt){
+ // In a shared race each human has independent lap, input and HUD state.
+ for(const c of field.list){
+   const r=field.drivers?.[c.id]||field,a=r.a;
    const track=c.path||r.route;
    for(const key of ['induction','boost','kick','pad','shield','slow','inv','landing','pulse','bodyCooldown','wingTime','vortex','nitroFire','perfect','turbo'])c[key]=max(0,c[key]-dt);
    if(c.done){runOut(r.route,c,dt);continue}
@@ -638,7 +657,7 @@ function advanceField(r,input,dt){
      continue
    }
    const bend=track.bend(c.s),turn=track.bend(c.s+max(6,c.v*.31))*.62+bend*.38,air=!!track.jumpAt(c.s);
-   if(c===a)drive(r,a,input,dt,bend,turn,air);else steerAI(r,c,dt,turn);
+   if(c===a)drive(r,a,r.controls||input,dt,bend,turn,air);else steerAI(r,c,dt,turn);
    if(c.out>0)continue;
    // At a merge only an approaching opponent gives way, never the driver.
    if(c!==a&&c.fork&&c.fork.end-mod(c.s,track.length)<76){
@@ -673,7 +692,7 @@ function advanceField(r,input,dt){
    }
    if(c.s>=track.length*c.lap)finishLap(r,c,dt)
  }
- touchCars(r);
+ touchCars(field);
 }
 // Scoring and the real-time victory lap start with the same random stream.
 // Neither can consume a move or advance the other copy's clock.
@@ -694,7 +713,15 @@ function finalPlaces(r,deadline=Infinity){
    if(deadline!==Infinity&&++steps%24===0&&performance.now()>=deadline)return false
  }
  r.judging=null;
- const champion=r.mode===1?null:raceLeader(list);
+ const {rows,champion}=classify(list,r.mode);
+ const place=rows.findIndex(c=>!c.id),a=rows[place];
+ Object.assign(board,{rows,rank:place+1,road:a.road,net:a.net,bonus:a.bonus,record:a.record,crown:a.crown,credit:a.credit});
+ r.leader=champion?r.list[champion.id]:null;r.rank=place+1;r.roadRank=a.road;
+ say(r,'冲线',r.mode===1?'计时完成':'综合第 '+r.rank+' 名',1.65,6);
+ return true
+}
+function classify(list,mode){
+ const champion=mode===1?null:raceLeader(list);
  const road=[...list].sort((a,b)=>a.done-b.done||a.id-b.id);
  const rows=list.map(c=>{
    // Rank, display and subtract on the same millisecond clock.
@@ -702,11 +729,7 @@ function finalPlaces(r,deadline=Infinity){
    return {id:c.id,car:c.car,road:road.indexOf(c)+1,raw:elapsed/1000,net:(elapsed-saving)/1000,bonus:saving/1000,record:c.record,credit:c.credit,
      style:c.style,crown:champion===c,links:c.linkPeak}
  }).sort((a,b)=>a.net-b.net||b.record-a.record||a.road-b.road);
- const place=rows.findIndex(c=>!c.id),a=rows[place];
- Object.assign(board,{rows,rank:place+1,road:a.road,net:a.net,bonus:a.bonus,record:a.record,crown:a.crown,credit:a.credit});
- r.leader=champion?r.list[champion.id]:null;r.rank=place+1;r.roadRank=a.road;
- say(r,'冲线',r.mode===1?'计时完成':'综合第 '+r.rank+' 名',1.65,6);
- return true
+ return {rows,champion}
 }
 function simulate(r,input,dt){
  const track=r.route,a=r.a;
