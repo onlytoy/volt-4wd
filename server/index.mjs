@@ -57,7 +57,7 @@ export function makeServer({speed=1}={}){
  });
  function broadcast(r){
    const players=r.players.map(({name,car,paint,ready,ws})=>({name,car,paint,ready,online:!!ws}));
-   r.players.forEach((p,me)=>send(p.ws,{type:'room',code:r.code,course:r.course,reverse:r.reverse,players,me,token:p.token}))
+   r.players.forEach((p,me)=>send(p.ws,{type:'room',code:r.code,course:r.course,reverse:r.reverse,level:r.level,players,me,token:p.token}))
  }
  function leave(p,explicit){
    const r=p.room;
@@ -76,7 +76,7 @@ export function makeServer({speed=1}={}){
  function load(p){
    const r=p.room;
    if(!r.lineup)return;
-   send(p.ws,{type:'load',code:r.code,course:r.course,reverse:r.reverse,me:r.players.indexOf(p),lineup:r.lineup})
+   send(p.ws,{type:'load',code:r.code,course:r.course,reverse:r.reverse,level:r.level,me:r.players.indexOf(p),lineup:r.lineup})
  }
  function stop(r){
    const worker=r.game;
@@ -94,7 +94,7 @@ export function makeServer({speed=1}={}){
      return {name:p.name,car:p.car,paint:p.paint}
    });
    const worker=r.game=new Worker(new URL('./room-worker.mjs',import.meta.url),{
-     execArgv:[],workerData:{players,course:r.course,reverse:r.reverse,speed,seed:randomInt(1,65536)}
+     execArgv:[],workerData:{players,course:r.course,reverse:r.reverse,level:r.level,speed,seed:randomInt(1,65536)}
    });
    worker.on('message',m=>{
      if(r.game!==worker)return;
@@ -132,7 +132,8 @@ export function makeServer({speed=1}={}){
    if(m.type==='create'){
      if(rooms.size>=roomLimit)return error(ws,'房间已满，请稍后再试');
      let code;do{code=String(randomInt(1000,10000))}while(rooms.has(code));
-     r={code,players:[],course:valid(m.course,'course')?m.course:0,reverse:m.reverse===true};
+     r={code,players:[],course:valid(m.course,'course')?m.course:0,reverse:m.reverse===true,
+       level:valid(m.level,'level')?m.level:1};
      rooms.set(code,r)
    }else if(m.type==='join')r=rooms.get(m.code);
    if(!r)return error(ws,'找不到房间，请检查房间号');
@@ -161,8 +162,15 @@ export function makeServer({speed=1}={}){
      }
      return
    }
-   if(m.type==='ready'&&id>0)p.ready=!!m.ready;
-   else if(m.type==='track'&&!id&&valid(m.course,'course')){
+   if(m.type==='ready'&&id>0){
+     // Older clients omit the level. Reject stale confirmations from new clients.
+     if(m.ready&&m.level!==undefined&&m.level!==r.level)return;
+     p.ready=!!m.ready
+   }else if(m.type==='difficulty'&&!id&&valid(m.level,'level')){
+     if(r.level===m.level)return;
+     r.level=m.level;
+     for(const v of r.players)v.ready=false
+   }else if(m.type==='track'&&!id&&valid(m.course,'course')){
      r.course=m.course;r.reverse=!!m.reverse;
      for(const v of r.players)v.ready=false
    }else if(m.type==='start'&&!id){

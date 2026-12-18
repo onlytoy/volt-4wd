@@ -64,9 +64,9 @@ const lan=typeof createLan==='function'?createLan():null;
 const cleanInput=()=>{thumbs.clear();pulses.clear();heldKeys.clear();drags.clear();distanceStart=0;$$('.pressed').forEach(b=>b.classList.remove('pressed'))};
 function inputState(){
  const held=key=>thumbs.held(key)||heldKeys.has(key)||pulses.has(key);
- const tilt=wheel.read();
+ const tilt=wheel.read(),drift=held('drift');
  if(G.touch&&wheel.mode!=='stick')wheelBar(el('tiltHUD'),wheel.mode==='tilt'?tilt:thumbs.value);
- return {steer:(held('right')?1:0)-(held('left')?1:0)||(wheel.mode==='tilt'?tilt:thumbs.value),gas:opt.auto||held('gas')||(G.touch&&thumbs.held('drift')),drift:held('drift'),nitro:held('nitro'),nitroTap:pulses.has('nitro'),item:held('item')}
+ return {steer:(held('right')?1:0)-(held('left')?1:0)||(wheel.mode==='tilt'?tilt:thumbs.value),gas:opt.auto||held('gas')||drift,drift,nitro:held('nitro'),nitroTap:pulses.has('nitro'),item:held('item')}
 }
 // A fold changes the available area even without changing the model.
 // Read layout on entry and resize only, never during normal orbit frames.
@@ -266,7 +266,6 @@ window.addEventListener('pointerdown',e=>{
  if(G.post?.suspended&&!document.hidden)wake();
  if(e.pointerType==='touch'&&!G.touch){
    G.touch=true;
-   if(!touchDevice&&!local.get('config'))opt.auto=true;
    if(G.screen==='race')createHUD(G.race)
  }
  const b=e.target.closest('[data-hold]');
@@ -312,6 +311,7 @@ if(lan)for(const event of ['keydown','keyup','pointerdown','pointermove','pointe
 canvas.addEventListener('wheel',e=>{if(G.screen!=='inspect')return;e.preventDefault();visual.orbit.zoom=clamp(visual.orbit.zoom*exp(e.deltaY*.001),.59,1.52);changed=true},{passive:false});
 function suspend(){
  cleanInput();wheel.stop();if(audioEngine.audition)audioEngine.stopSong();if(G.screen==='race'&&!G.race?.online)pause();
+ if(G.race?.online)lan.capture(noInput());
  if(G.post)G.post.suspended=true;
  audioEngine.frame(G.race,false)
 }

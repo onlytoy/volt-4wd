@@ -7,18 +7,21 @@ const photo=i=>previews[i]||'';
 const touchDevice=window.matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
 const local={get(k,d=null){try{const s=localStorage.getItem('volt-4wd.open.1.'+k);if(s)return JSON.parse(s)}catch(_){}return d},
  set(k,value){try{localStorage.setItem('volt-4wd.open.1.'+k,JSON.stringify(value));return true}catch(_){return false}}};
-const defaults={network:false,car:16,paint:0,course:0,mode:0,level:1,sound:true,music:true,auto:touchDevice,quality:0,calm:matchMedia('(prefers-reduced-motion: reduce)').matches};
+const defaults={network:false,car:16,paint:0,course:0,mode:0,level:1,sound:true,music:true,auto:false,quality:0,calm:matchMedia('(prefers-reduced-motion: reduce)').matches};
 function loadSettings(){
  const cfg={...defaults},stored=local.get('config',{});
  for(let [k,v] of Object.entries(defaults)){
    const q=stored?.[k];
    if(typeof v==='boolean'&&typeof q==='boolean')cfg[k]=q;
-   else if(typeof v==='number'&&Number.isInteger(q)&&q>=0&&q<({car:cars.length,paint:schemes.length,course:tracks.length,mode:3,level:3,quality:3})[k])cfg[k]=q
+   else if(typeof v==='number'&&Number.isInteger(q)&&q>=0&&q<({car:cars.length,paint:schemes.length,course:tracks.length,mode:3,level:rivalLevels.length,quality:3})[k])cfg[k]=q
  }
+ // Older touch clients saved auto=true even when only the car was changed.
+ // Treat it as a preference only after the player opts in on this version.
+ if(touchDevice&&stored?.throttleVersion!==2)cfg.auto=false;
  return cfg
 }
 const opt=loadSettings(),audioEngine=new AudioEngine(),G={screen:'boot',sheet:'',race:null,reverse:false,touch:touchDevice,settings:opt,frames:0};
-const persist=()=>local.set('config',opt);
+const persist=()=>local.set('config',{...opt,throttleVersion:2});
 const records=local.get('results',{})||{};
 let visual=null;
 // Direction is a choice for this session. Existing forward records keep
@@ -142,11 +145,11 @@ function settingsSheet(){
  modal('settings','设置','SETTINGS',
    (!G.race&&lan?lan.installRow():'')+
    (G.touch?steeringSettings():'')+
-   (G.race?'':row('level','对手强度','计时赛无对手',['休闲','标准','专家']))+
+   (G.race?'':row('level','对手强度',lan?'单人赛和创建房间时使用，房主可在房间中调整':'计时赛无对手',rivalLevels.map(v=>v.name)))+
    row('quality','画面质量','自动根据帧率调节',['自动','精细','流畅'])+
    `<div class="setting"><div><strong>实测帧率</strong><small>比赛计时下方显示每秒帧数和平均帧间隔</small></div><button data-act="showFps" class="toggle ${G.showFps?'on':''}" role="switch" aria-label="实测帧率" aria-checked="${!!G.showFps}"></button></div>`+
    (lan?row('network','联机网络状态','显示帧率、网络往返延迟和数据包抖动'):'')+
-   row('auto','自动加速','关闭后手动给油，松开油门自然减速')+
+   row('auto','自动加速','默认关闭。开启后不用按油门，车辆会自动加速')+
    row('calm','减少动态效果','减弱镜头拉伸，关闭抖动和速度线')+
    statsRow()+
    row('sound','游戏声音','包括电机声、提示和音乐')+
@@ -166,8 +169,8 @@ function helpSheet(){
    }
    return '第'+(i+1)+'处分流靠'+(g.side<0?'左':'右')+'，进入'+g.name+'（'+(g.length/1000).toFixed(2)+' km），少跑 '+g.saved+' 米。'+(g.title===g.name?'':'沿途可见「'+g.title+'」。')
  }).join('<br>');
- const html=line('grip','油门与方向',(G.touch?steerHelp[wheel.mode]:'车辆会辅助跟弯，左右调整路线。')+(G.touch?(opt.auto?'已开启自动加速，专心选路线和漂移即可。':'按住加速，松开自然减速。按住漂移也会给油。'):'按 <kbd>W</kbd> 或 ↑ 加速，<kbd>A</kbd> <kbd>D</kbd> 或 ← → 转向。手动给油时松开油门自然减速。')+'设置里能切换自动加速。')+
- line('drift','急弯保速','看见金色箭头就按住'+(G.touch?'漂移键':'<kbd>空格</kbd>')+'，车辆会自动反向接漂。靠近护栏时往内侧修正方向。急弯直接转会明显掉速，漂移出弯松手可加速。')+
+ const html=line('grip','油门与方向',(G.touch?steerHelp[wheel.mode]:'车辆会辅助跟弯，左右调整路线。')+(G.touch?(opt.auto?'已开启自动加速，专心选路线和漂移即可。':'按住绿色加速键起步，按住漂移键会自动补油。两键都松开就自然减速。'):'按 <kbd>W</kbd> 或 ↑ 加速，<kbd>A</kbd> <kbd>D</kbd> 或 ← → 转向。按住空格漂移会自动补油。手动模式下松开加速和漂移键自然减速。')+'设置里能切换自动加速。')+
+ line('drift','急弯保速','看见金色箭头就按住'+(G.touch?'漂移键':'<kbd>空格</kbd>')+'，车辆会自动反向接漂。靠近护栏时往内侧修正方向。出弯时松开漂移，接着按加速可利用出弯加速。')+
  line('timer','连续漂移','弯中时速达到 90 公里并成功甩尾才开始计时。短直道有 '+LINK_TIME+' 秒接漂，飞跃时按住可保留连漂。直道和腾空不加分，擦墙或掉出赛道会中断。')+
  line('crown','怎么赢','竞速和道具赛按三圈用时减去抵时排名。每漂 1 秒抵 0.1 秒，连到 2 秒后按 1.5 倍，6 秒后按 2 倍。满 3 秒且全场最长再抵 5 秒。计时赛只比实际用时。')+
  line('view','冲线与集锦','冲线后赛车自动巡航。综合排名按漂移抵时后的用时排列，切到个人成绩可看每圈用时。精彩集锦自动播放一次，点跳过返回成绩，也可以随时重看。'+(G.touch?'轻触下方进度条切换镜头。':'按空格播放或跳过，← → 切换镜头。'))+

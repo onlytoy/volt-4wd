@@ -79,7 +79,11 @@ function armSkill(r,c,power){
 const courseGear=[-2.26,0,0,1.58,3.16,4.12,4.85,4.1,4.42];
 // Speed ratios are calibrated against elapsed race time, before drift credits.
 // Keep individual launch, acceleration, cornering and passing constraints.
-const rivalGear=[1.075,1.086,1.092];
+const rivalLevels=[
+ {name:'休闲',pace:.925,gear:1.05,drift:.53,catchUp:.01},
+ {name:'标准',pace:1.101,gear:1.05,drift:.87,catchUp:.0165},
+ {name:'专家',pace:1.155,gear:1.092,drift:1.029,catchUp:.033}
+];
 function ridePose(r,a){
  r=a.path||r;
  const airborne=r.airborne(a.s),f=airborne?r.at(a.s):r.surface(a.s);
@@ -141,8 +145,8 @@ function startRace(route,car,mode=0,level=1,ghost=null,seed=1){
        deck.splice(deck.indexOf(model),1)
      }
      const c=rider(model,i,i<=3?-12:-21,[-1,-4.6,0,4.6,-4.6,4.6][i]);
-     c.seed=rand(0,80);c.pace=(level===0?.925:level===1?1.101:1.155)+rand(-.015,.018)-.011*i;
-     c.gear=rivalGear[level]+(3-i)*.003;
+     c.seed=rand(0,80);c.pace=rivalLevels[level].pace+rand(-.015,.018)-.011*i;
+     c.gear=rivalLevels[level].gear+(3-i)*.003;
      c.nextMove=rand(1.92,5.313);c.target=c.x;c.nextBoost=rand(7,27);
      list.push(c)
    }
@@ -260,20 +264,21 @@ function steerAI(r,c,dt,curve){
    }
  }
  c.vx=damp(c.vx,stepV,6.4,dt);c.x=clamp(c.x+c.vx*dt,-5.72,5.72);
- // Compare with the old pace line so the existing catch-up assist doesn't
- // immediately undo the new speed. Keep its original upper and lower limits.
+ // Scale only the positive catch-up bonus. Preserve the slowdown when ahead.
+ const difficulty=rivalLevels[r.level];
  const reference=c.s-clamp(c.s*.048,0,720);
  const pressure=clamp((a.s-reference)/90,-1.75,1.94);
  const wave=sin(r.clock*.412+c.seed)*.023+sin(r.clock*.19+c.seed*3)*.014;
  const dir=track.driftAt(c.s),period=11.13+c.id*.78+sin(c.seed)*.947;
- const grade=[.557,.948,1.029][r.level]-.031*c.id+.034*cos(c.seed);
+ const grade=difficulty.drift-.031*c.id+.034*cos(c.seed);
  const intends=mod(r.clock+c.seed,period)<grade*period;
  const enter=(dir||track.driftAt(c.s+14))&&intends&&c.v>14&&!c.airtime;
  c.heldDrift=intends;
  c.drift=damp(c.drift,enter?1:0,enter?8.4:5.2,dt);
  const speed=46.45+.67*(c.car.speed-7)+courseGear[r.route.meta.id];
  const corner=track.pressure(c.s);
- const target=speed*(c.pace+pressure*.033+wave)*(1-corner*(.415-.375*c.drift))+(2.81+2.49*corner)*c.drift;
+ const adjustment=pressure*(pressure<=0?.033:difficulty.catchUp);
+ const target=speed*(c.pace+adjustment+wave)*(1-corner*(.415-.375*c.drift))+(2.81+2.49*corner)*c.drift;
  if(r.clock>=c.nextBoost&&r.countdown<=0){
    c.nextBoost=r.clock+rand(13,29);c.nitroFire=c.boost=rand(1.35,2.57)
  }
@@ -467,6 +472,8 @@ function touchCars(r){
      // Online contacts must not prefer the car at index zero.
      if(r.drivers){
        if((p.inv&&p.saves)||(b.inv&&b.saves))continue;
+       // Let traffic pass a driver who has not left the starting grid yet.
+       if((r.drivers[p.id]&&p.peak===0)||(r.drivers[b.id]&&b.peak===0))continue;
        if(!p.airtime&&!b.airtime&&z>2.18&&abs(dx)<width-.46&&back.v>front.v){
          const delta=(back.v-front.v)*.5;
          front.v+=delta;back.v-=delta

@@ -21,7 +21,9 @@
 .netForm img{width:100%;max-height:26vh;object-fit:contain}
 .netForm label{display:grid;gap:.4em}
 .netCar{text-align:center}
-.netTrack #invite{margin-left:auto}
+#lan #netLevel{margin-left:auto;border-color:#57edff70;color:var(--aqua)}
+#lan .netTrack select:disabled{opacity:1;-webkit-text-fill-color:currentColor}
+@media(max-width:660px){.netTrack span{display:none}}
 .netGrid{display:grid;grid-template-columns:1fr 1fr;gap:.5em}
 .netSeat{min-width:0;background:#081629a3;border:1px solid #769fc13b;border-radius:.62em;padding:.45em .7em;min-height:clamp(47px,12vh,88px)}
 .netSeat img{width:23%;height:clamp(33px,10vh,70px);object-fit:contain}
@@ -38,6 +40,8 @@
 #netBanner{position:fixed;left:50%;top:18%;transform:translateX(-50%);background:#091530df;color:var(--aqua);font-weight:bold;white-space:nowrap;padding:.6em 1em;border-radius:2em;pointer-events:none;font-size:clamp(12px,1.5vw,20px)}
 @media(orientation:portrait),(max-width:560px){
  .netGrid,.netForm{grid-template-columns:1fr}
+ .netTrack{display:grid;grid-template-columns:minmax(0,1fr) auto}
+ #lan .netTrack select{min-width:0;width:100%}
  .netTrack span{display:none}
  .netPanel footer{position:sticky;bottom:0;background:#0b152a;padding:5px 0}
  .netSeat{min-height:54px}.netSeat img{height:44px}

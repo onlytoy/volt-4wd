@@ -74,7 +74,7 @@ function createLan(){
      const code=el('netCode').value.trim(),name=el('netName').value.trim();
      if(type==='join'&&!/^\d{4}$/.test(code))return note('请输入四位房号');
      audioEngine.unlock();local.set('lanName',name);
-     note('正在连接…');open({type,code,name,car:opt.car,paint:opt.paint,course:opt.course,reverse:G.reverse})
+     note('正在连接…');open({type,code,name,car:opt.car,paint:opt.paint,course:opt.course,reverse:G.reverse,level:opt.level})
    };
    el('netCreate').onclick=()=>connect('create');el('netJoin').onclick=()=>connect('join');
    el('netCode').onkeydown=e=>{if(e.key==='Enter')connect('join')}
@@ -105,7 +105,8 @@ function createLan(){
    s.onclose=()=>{
      if(s!==ws)return;
      if(match&&room&&retries++<8){
-       banner.textContent='正在重连 · 自动驾驶中';banner.hidden=false;
+       cleanInput();
+       banner.textContent='正在重连…';banner.hidden=false;
        retryTimer=setTimeout(()=>open({type:'resume',code:room.code,token:room.token}),1000)
      }else{
        const code=room?.code;
@@ -114,7 +115,7 @@ function createLan(){
    }
  }
  function lobby(){
-   const {code,players,course,reverse,me}=room,host=me===0;
+   const {code,players,course,reverse,level=1,me}=room,host=me===0;
    const seats=Array.from({length:6},(_,i)=>{
      const p=players[i];
      if(!p)return '<div class="netSeat bot"><b>0'+(i+1)+'</b>AI 补位</div>';
@@ -123,11 +124,22 @@ function createLan(){
    show('房间 <strong>'+code+'</strong>',`<div class="netTrack">
      <select id="netCourse" aria-label="选择赛道" ${host?'':'disabled'}>${tracks.map((t,i)=>'<option value="'+i+'" '+(i===course?'selected':'')+'>'+t.name+'</option>').join('')}</select>
      <button id="netDir" ${host?'':'disabled'}>${reverse?'逆向':'正向'}</button><span>漂移竞速 · 3 圈</span>
+     <select id="netLevel" aria-label="电脑难度" ${host?'':'disabled'}>${rivalLevels.map((v,i)=>'<option value="'+i+'" '+(i===level?'selected':'')+'>电脑 · '+v.name+'</option>').join('')}</select>
      <button id="invite">复制邀请</button></div><div class="netGrid">${seats}</div>`,
      '<button class="netHot" id="netReady">'+(host?'开始比赛':players[me].ready?'取消准备':'准备')+'</button>');
    $$('.netSeat:not(.bot) div b').forEach((el,i)=>el.textContent=players[i].name+(me===i?' · 我':''));
-   el('netDir').onclick=()=>send({type:'track',course,reverse:!reverse});
-   el('netCourse').onchange=e=>send({type:'track',course:Number(e.target.value),reverse});
+   // Don't leave a stale Start button active while a change is in flight.
+   const change=message=>{
+     el('netReady').disabled=true;
+     note('正在同步房间设置…');
+     send(message)
+   };
+   el('netDir').onclick=()=>change({type:'track',course,reverse:!reverse});
+   el('netCourse').onchange=e=>change({type:'track',course:Number(e.target.value),reverse});
+   el('netLevel').onchange=e=>{
+     const value=Number(e.target.value);
+     if(value!==level)change({type:'difficulty',level:value})
+   };
    el('invite').onclick=async()=>{
      const url=location.origin+'/#room-'+code;
      try{await navigator.clipboard.writeText(url);note('邀请链接已复制')}
@@ -135,7 +147,7 @@ function createLan(){
    };
    const ready=players.length>=2&&players.slice(1).every(p=>p.ready);
    el('netReady').disabled=host&&!ready;
-   el('netReady').onclick=()=>send(host?{type:'start'}:{type:'ready',ready:!players[me].ready});
+   el('netReady').onclick=()=>send(host?{type:'start'}:{type:'ready',ready:!players[me].ready,level});
    note(players.length+' / 6 人 · '+(ready?'等待房主开赛':players.length<2?'邀请好友加入':'等待车手准备'))
  }
  function load(m){
@@ -144,7 +156,7 @@ function createLan(){
    requestAnimationFrame(()=>requestAnimationFrame(()=>{
      if(match!==m)return;
      try{
-       const r=startRace(getRoute(m.course,m.reverse),selectedCar(),0);
+       const r=startRace(getRoute(m.course,m.reverse),selectedCar(),0,m.level);
        r.online=true;
        // The renderer expects local vehicle zero. Keep a separate wire index.
        const order=m.lineup.map((_,i)=>i);order.unshift(...order.splice(m.me,1));
@@ -178,7 +190,7 @@ function createLan(){
  }
  function capture(input){
    if(!link||!G.race?.online||G.race.a.done)return;
-   link.input(layer.hidden?input:{gas:true,drift:true,steer:0,nitro:false,nitroTap:false},performance.now());
+   link.input(layer.hidden?input:noInput(),performance.now());
    pulses.clear()
  }
  function render(r,input,dt){
@@ -214,7 +226,8 @@ function createLan(){
  function menu(){
    if(!layer.hidden)return;
    cleanInput();
-   show('比赛进行中','<p>比赛继续计时，打开菜单时自动驾驶。</p>',
+   capture(noInput());
+   show('比赛进行中','<p>比赛继续计时，已松开油门。</p>',
      '<button id="netQuit">退出比赛</button><button class="netHot" id="netReset">回到赛道</button>');
    el('netQuit').onclick=quit;el('netReset').onclick=()=>{reset();back()}
  }

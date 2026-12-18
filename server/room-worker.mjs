@@ -3,11 +3,11 @@
 import {parentPort,workerData} from 'node:worker_threads';
 import {prepare,enqueue,tick,hz,frame} from './engine.mjs';
 
-const {course,reverse,players,seed,speed}=workerData;
-const game=prepare(course,reverse,players,seed);
+const {course,reverse,players,seed,speed,level}=workerData;
+const game=prepare(course,reverse,players,seed,level);
 const lastInput=players.map(()=>0);
 let timer,last,acc=0;
-const auto={gas:true,drift:true,steer:0};
+const idle={gas:false,drift:false,steer:0,nitro:false,nitroTap:false};
 parentPort.on('message',({type,id,input})=>{
  if(type==='start'&&!timer){
    last=performance.now();timer=setInterval(loop,8);return
@@ -24,7 +24,7 @@ function loop(){
  const now=performance.now();
  acc+=Math.min(250,now-last)*speed*hz/1000;last=now;
  game.drivers.forEach((d,i)=>{
-   if(now-lastInput[i]>1200&&!d.commands.length)d.controls=auto
+   if(now-lastInput[i]>1200&&!d.commands.length)d.controls=idle
  });
  let publish=false;
  while(acc>=1&&!game.results){

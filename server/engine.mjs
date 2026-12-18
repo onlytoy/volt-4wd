@@ -4,18 +4,18 @@ import {compileFunction} from 'node:vm';
 // Same source files as build.mjs, without a DOM or a WebGL context.
 const lib=['math','paint','routes','race','net-state'].map(file=>
   readFileSync(new URL('../src/'+file+'.js',import.meta.url),'utf8')).join('\n');
-const {cars,schemes,tracks,finishCar,getRoute,startRace,noInput,respawn,simulate,
+const {cars,schemes,tracks,rivalLevels,finishCar,getRoute,startRace,noInput,respawn,simulate,
  advanceField,updatePlaces,updateBoostView,classify,netFields,netSignals,replayKeys,packSnapshot,unpackSnapshot,fixedStep}=
  compileFunction("'use strict';\n"+lib+`
- return {cars,schemes,tracks,finishCar,getRoute,startRace,noInput,respawn,simulate,
+ return {cars,schemes,tracks,rivalLevels,finishCar,getRoute,startRace,noInput,respawn,simulate,
  advanceField,updatePlaces,updateBoostView,classify,netFields,netSignals,replayKeys,packSnapshot,unpackSnapshot,fixedStep}`)();
 export {packSnapshot,unpackSnapshot};
-export const limits={car:cars.length,paint:schemes.length,course:tracks.length};
+export const limits={car:cars.length,paint:schemes.length,course:tracks.length,level:rivalLevels.length};
 export const hz=1/fixedStep;
-export function prepare(course,reverse,players,seed){
+export function prepare(course,reverse,players,seed,level=1){
  const route=getRoute(course,reverse);
  const model=p=>finishCar(cars[p.car],p.paint);
- const field=startRace(route,model(players[0]),0,1,null,seed);
+ const field=startRace(route,model(players[0]),0,level,null,seed);
  const drivers=players.map((p,id)=>{
    const a=field.list[id];a.car=model(p);
    return {...field,a,pressed:{},laps:[],trails:[],particles:[],events:[],controls:noInput(),commands:[],ack:0,accepted:0,deferPlaces:true}
